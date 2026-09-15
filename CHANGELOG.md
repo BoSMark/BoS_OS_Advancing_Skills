@@ -4,6 +4,18 @@ All notable changes to BoS OS Advancing Skills are documented here.
 
 ---
 
+## skill-currency-check v1.2.0 (2026-09-15)
+
+### Update: three-part sequence, cache-busting, symmetric status codes, hand off instead of sync
+
+The check now runs in a fixed order every time: the local repo checkout against GitHub first, since those two are supposed to already agree and any mismatch there is the headline finding, then the installed skill against GitHub second, reusing the same fetch. Status codes are renamed for symmetry: `INSTALLED_MATCH`, `INSTALLED_BEHIND_GITHUB`, and `INSTALLED_AHEAD_OF_GITHUB` on one side, `REPO_MATCH`, `REPO_BEHIND_GITHUB`, `REPO_AHEAD_OF_GITHUB`, and `REPO_NO_MATCH` on the other. Every GitHub fetch now carries a cache-busting parameter, generated once per run, so a CDN-cached response from shortly after a push can't produce a false match or the wrong drift direction. A new step names anything that needs promoting to canonical and hands it off rather than syncing or pushing directly. A straightforward pull into the local checkout goes through the standard decision cascade; anything that needs a GitHub push goes to the GitHub Release Process's Stage 1 Plan. The old artifacts-folder comparison point is retired for any skill with a GitHub repo, replaced by reading the manifest's own checkout path directly.
+
+### Upgrade path
+
+Status codes have new names, see above, and the check no longer offers to sync or push anything itself, only to name what needs promoting and route it to the right place. No manifest schema change. Re-download or re-sync via Skill Currency Check itself.
+
+---
+
 ## skill-currency-check v1.1.1 (2026-08-19)
 
 ### Fix: ghost-repo routing
