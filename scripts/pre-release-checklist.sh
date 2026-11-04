@@ -116,8 +116,19 @@ for DIR in $SKILL_DIRS; do
     fi
 
     TAG="${DIR}-v${V}"
-    if git tag | grep -qx "$TAG"; then
-        check_fail "Version $TAG already exists as a git tag for $DIR. Increment version."
+    if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+        # The tag exists. That is only a problem when the skill has changed since
+        # the tag, because then the version needs a bump. A skill that matches its
+        # own tag is already released and is not part of this release. Changed
+        # 2026-11-04 (backlog item "Tier 2 pre-release checklist
+        # flags unchanged skills as already tagged"): the check used to fail
+        # every skill whose current version was tagged, so releasing one skill
+        # failed for all the others.
+        if git diff --quiet "$TAG" -- "$DIR"; then
+            check_pass "$DIR is unchanged since $TAG, so it is not part of this release"
+        else
+            check_fail "Version $TAG already exists as a git tag for $DIR, and $DIR has changed since. Increment version."
+        fi
     else
         check_pass "Version $TAG is not yet released"
     fi
