@@ -2,14 +2,14 @@
 name: "skill-currency-check"
 description: "On-demand audit that checks three things against each other for every BoS OS skill: the local GitHub checkout in 05_ARTIFACTS/GitHub_Repos/ for any skill with a GitHub repo (05_ARTIFACTS/Skills/ for the few that don't have one yet), the canonical version on GitHub, and what's installed in this Cowork session, using skills-manifest.yml as the source of truth. Runs the repo-vs-GitHub check first, then installed-vs-GitHub, then names anything that needs promoting to canonical. Catches version drift in either direction, broken installs, superseded skills, and skills not yet shared to GitHub. Works for any BoS OS user."
 metadata:
-  version: 1.2.0
+  version: 1.2.1
   author: Business of Software
   prerequisites: A BoS OS install with one or more skills already in place
 ---
 
 # Skill Currency Check
 
-**Version:** 1.2.0
+**Version:** 1.2.1
 **Status:** RELEASED
 
 **Author:** Business of Software
@@ -71,7 +71,7 @@ Before comparing anything else, check whether the installed file's body, after t
 
 ## Step 4: Look up each skill in the manifest
 
-If the skill name appears in the manifest, get its `repo` and `path`. If not, the skill is **NOT IN MANIFEST**, proceed to Step 9 (the not-yet-shared report).
+If the skill name appears in the manifest, get its `repo` and `path`. If not, the skill is **NOT IN MANIFEST**, report it in Step 8 as a gentle informational flag, with no comparison to run.
 
 ## Step 5: Repo vs. GitHub (runs first)
 
@@ -87,7 +87,7 @@ If that path doesn't exist, either the checkout for that repo hasn't been create
 
 `05_ARTIFACTS/Skills/`, the older pre-manifest mirror, is retired as a comparison target for any skill in the manifest (Design Principle 7, single source of truth, decided live with Jo and Mark, 2026-09-15). It remains the current home for the small number of skills with no GitHub repo yet, those are `NOT IN MANIFEST` per Step 4 and never reach this step.
 
-If a match is found, diff it against the GitHub content from earlier in this step, stripping frontmatter and trailing whitespace:
+If a match is found, compare it against the GitHub content from earlier in this step. Compare the frontmatter version and the full description first, using the rules in Step 6 items 1 and 2, then diff the body with frontmatter and trailing whitespace stripped. A body that matches while the frontmatter version or description differs is drift, not a match:
 
 - Zero diff, or a version match with no real content difference: **REPO_MATCH**.
 - The repo file's version is lower than GitHub's, or content differs with GitHub resolvable as newer: **REPO_BEHIND_GITHUB**. GitHub has a change that never made it down into the local checkout.
@@ -99,10 +99,11 @@ Neither of these is fixed by this skill. See Step 10.
 
 Using the GitHub content already fetched in Step 5, compare it against the installed skill from Step 2:
 
-1. Look for a version number in both the installed file's frontmatter and the canonical file's frontmatter.
-2. If both are resolvable, compare directly. Canonical higher means installed is behind. Installed higher means installed is ahead. Equal means fall through to a content diff.
+1. Compare the frontmatter version. Look for a version number in both the installed file's frontmatter and the canonical file's frontmatter. Canonical higher means installed is behind. Installed higher means installed is ahead. Equal falls through to the next item.
+2. Compare the description. Collapse runs of whitespace on both sides, then compare the full text of the frontmatter `description` field. A description that differs, including one that is shortened or replaced, counts as drift even when the body and the version both match. Report it as "description differs" so it is not mistaken for a body change. With equal versions, report it as INSTALLED_BEHIND_GITHUB, because GitHub is the fixed reference and this usually comes from an install route that rewrote the description.
 3. If either side lacks a version, or versions match but content might still differ, diff the body content with frontmatter and trailing whitespace stripped. Zero diff means they match. Non-zero with no version signal means the direction can't be established.
-4. Minor cosmetic drift, punctuation, em dash versus comma substitutions, still counts as drift, note it as cosmetic so it doesn't read as urgent as a missing section would.
+4. A skill is INSTALLED_MATCH only when the version, the description and the body all match. Check all three before reporting a match.
+5. Minor cosmetic drift, punctuation, em dash versus comma substitutions, still counts as drift, note it as cosmetic so it doesn't read as urgent as a missing section would.
 
 Status codes:
 
@@ -132,11 +133,18 @@ For each installed BoS skill, give one line covering both comparisons, for examp
 7. **NOT IN MANIFEST** and **REPO_NO_MATCH**, gentle informational flags.
 8. **INSTALLED_MATCH** and **REPO_MATCH** last, clean, bulk them together.
 
-## Step 9: Batch-update installed skills that are behind GitHub
+## Step 9: Build upload packages for installed skills that are behind GitHub
 
-If any skills are **INSTALLED_BEHIND_GITHUB**, batch them and present to the user: skill name, old version to new version, or stub to real content for broken installs, and the approval question, "Update these X skills from GitHub?" Once approved, call `mcp__cowork__save_skill` with `overwrite: true` for each approved item, using the canonical content from GitHub with frontmatter intact. Never auto-commit, always wait for explicit approval.
+If any skills are **INSTALLED_BEHIND_GITHUB**, batch them and present to the user: skill name, old version to new version, or stub to full content for broken installs, or "description differs", and the approval question, "Build upload packages for these X skills from GitHub?" Once approved, for each approved skill:
 
-This is the only write this skill performs, and it only ever touches the installed copy in this Cowork session, never `05_ARTIFACTS/Skills/`, never GitHub.
+1. Build a zip from the canonical GitHub files, the whole skill folder as the manifest path locates it, not only SKILL.md. Put the folder's contents at the zip root so SKILL.md sits at the top level. Do not edit the frontmatter or the description.
+2. Deliver the zip to the user.
+3. Tell the user how to install it: Customize, Skills, "+", "+ Create skill", "Upload a skill". The user does the upload.
+4. After the upload, rerun Steps 5 and 6 for those skills and confirm each reads INSTALLED_MATCH, including the frontmatter version and the description. The installed copy can take a short time to refresh, so wait and recheck once before reporting a mismatch.
+
+Do not use skill proposal cards for this. A card replaces the description with the card's own text and keeps the old version in the frontmatter, so the installed skill appears updated while still differing from GitHub.
+
+Never build or hand over anything without explicit approval. This step writes only temporary package files and never touches `05_ARTIFACTS/Skills/`, `05_ARTIFACTS/GitHub_Repos/`, or GitHub.
 
 `SUPERSEDED` items are never part of this batch. Replacing or removing a superseded skill is a separate, deliberate decision for the user to make.
 
@@ -151,7 +159,7 @@ This is where **REPO_BEHIND_GITHUB**, **REPO_AHEAD_OF_GITHUB**, and **INSTALLED_
 ## What this skill does not do
 
 - It doesn't auto-merge or reconcile line-by-line differences.
-- It doesn't silently push updates, always wait for user approval, even for the one write it does perform (Step 9).
+- It doesn't silently build or hand over updates, always wait for user approval before the packages in Step 9.
 - It never writes to `05_ARTIFACTS/GitHub_Repos/`, `05_ARTIFACTS/Skills/`, or to any GitHub repo, in either direction. Pulling GitHub content down into the local checkout, or pushing local or installed content up to GitHub, both go through Step 10's hand-off, not this skill's own mechanism.
 - It doesn't auto-remove or auto-replace superseded skills, it informs, the user decides.
 - Without GitHub access, none of the GitHub-anchored comparisons, repo-vs-GitHub, installed-vs-GitHub, can proceed.
@@ -179,6 +187,8 @@ Most of what this skill finds is consumed entirely in the same chat session, app
 ---
 
 ## Version History
+
+**v1.2.1 (2026-11-04) Frontmatter comparison, working update route.** Steps 5 and 6 now compare the frontmatter version and the full description as well as the body, so a stale version line or a shortened description no longer passes as a match. A skill is INSTALLED_MATCH only when version, description and body all match. Step 9 no longer names `mcp__cowork__save_skill`, a tool that does not exist. It now builds a zip of the canonical GitHub files for each approved skill, with SKILL.md at the zip root, hands it to the user to upload through Customize, Skills, and reruns the check afterwards. It also says why skill proposal cards cannot be used, because they replace the description and keep the old frontmatter version. Step 4's pointer for skills not in the manifest now names Step 8, since the not-yet-shared report no longer lives in Step 9. Found on 4 November 2026, when three Toolkit skills read 2.5.3 after an update to 2.6.0 and an installed description had been cut from 848 to 152 characters without the check noticing.
 
 **v1.2.0 (2026-09-15) Three-part sequence, cache-busting, symmetric status codes, hand off instead of sync.** Reordered the check to run repo-vs-GitHub first, then installed-vs-GitHub second, reusing one GitHub fetch for both. Renamed every status code for symmetry and self-description out of context: `MATCH`, `CANONICAL NEWER`, and `INSTALLED AHEAD` became `INSTALLED_MATCH`, `INSTALLED_BEHIND_GITHUB`, and `INSTALLED_AHEAD_OF_GITHUB`; the repo-comparison side (added this same release) uses `REPO_MATCH`, `REPO_BEHIND_GITHUB`, `REPO_AHEAD_OF_GITHUB`, and `REPO_NO_MATCH`. New Step 10 names anything that needs promoting to canonical and hands it off, `REPO_BEHIND_GITHUB` to the standard tracked-folder decision cascade, `REPO_AHEAD_OF_GITHUB` and `INSTALLED_AHEAD_OF_GITHUB` to `GitHub_Release_Process.md`'s Stage 1 Plan, rather than syncing or pushing directly. Route confirmed live with Jo and Mark. Steps 1 and 5 append a cache-busting query parameter, generated once per run and reused across every fetch in that run, to every raw.githubusercontent.com fetch, so a CDN-cached response from shortly after a push can't produce a false match or the wrong drift direction. Prose rewritten without em dashes throughout, closing a Brand Quality Guardian finding from this release's review. Step 5 reads the manifest's exact checkout path (`05_ARTIFACTS/GitHub_Repos/{repo}/{path}`) directly rather than fuzzy-matching `05_ARTIFACTS/Skills/`, per the retirement of `05_ARTIFACTS/Skills/` as a comparison target for any skill with a GitHub repo (decided live with Jo and Mark, 2026-09-15, staged for the decisions merge).
 

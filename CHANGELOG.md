@@ -4,6 +4,18 @@ All notable changes to BoS OS Advancing Skills are documented here.
 
 ---
 
+## skill-currency-check v1.2.1 (2026-11-04)
+
+### Fix: frontmatter comparison and the update route
+
+The check now compares each skill's frontmatter version and full description as well as its body. Before this, a stale version line or a shortened description passed as a match, because only the body was compared. A skill now reads as a match only when version, description and body all agree with GitHub. The update step no longer refers to a save tool that does not exist. For each approved skill it builds a zip of the canonical GitHub files with SKILL.md at the root, hands it over to upload through Customize, Skills, and reruns the check afterwards. Skill proposal cards are ruled out for updates, because they replace the description and keep the old frontmatter version.
+
+### Upgrade path
+
+Instructions-only fix, no manifest schema change and no change to status codes. Download `skill-currency-check.skill` from Releases and upload it through Customize, Skills, "+", "+ Create skill", "Upload a skill".
+
+---
+
 ## skill-currency-check v1.2.0 (2026-09-15)
 
 ### Update: three-part sequence, cache-busting, symmetric status codes, hand off instead of sync
